@@ -137,38 +137,51 @@ function EditSaleForm({ sale, max, resellers, onSubmit, onCancel }) {
   );
 }
 
-// Bon de vente (BV) / bon de livraison (BL): hidden on screen, the only thing printed (see @media print).
-function SaleDoc({ sale, kind }) {
-  const bv = kind === 'BV';
-  return createPortal(
-    <div className="print-doc">
+// Bon de vente (page 1) + bon de livraison (page 2) for one or several sales: hidden on screen, the only thing printed (see @media print).
+function SaleDoc({ sales }) {
+  const no = String(Math.min(...sales.map((s) => s.id))).padStart(6, '0');
+  const date = sales.map((s) => s.sold_at).sort().at(-1).split('-').reverse().join('/');
+  const client = sales[0].reseller_name || sales[0].client || 'Client';
+  const total = sales.reduce((t, s) => t + s.total_dt, 0);
+  const head = (title, kind) => (
+    <>
       <header>
         <div><h1>Arivage</h1><div>Youssef Belghith</div></div>
         <div className="r">
-          <h2>{bv ? 'Bon de vente' : 'Bon de livraison'}</h2>
-          <div>N° {kind}-{String(sale.id).padStart(6, '0')}</div>
-          <div>Date : {sale.sold_at.split('-').reverse().join('/')}</div>
+          <h2>{title}</h2>
+          <div>N° {kind}-{no}</div>
+          <div>Date : {date}</div>
         </div>
       </header>
-      <p><b>Client :</b> {sale.reseller_name || sale.client || 'Client'}</p>
-      <table>
-        <thead>
-          <tr><th>Article</th><th className="r">Quantité</th>{bv && <><th className="r">Prix unitaire</th><th className="r">Total</th></>}</tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td>{sale.article_name}</td><td className="r">{sale.qty}</td>
-            {bv && <><td className="r">{dt(sale.unit_price_dt)}</td><td className="r">{dt(sale.total_dt)}</td></>}
-          </tr>
-        </tbody>
-        {bv && <tfoot><tr><th colSpan={3} className="r">Total</th><th className="r">{dt(sale.total_dt)}</th></tr></tfoot>}
-      </table>
-      {!bv && (
+      <p><b>Client :</b> {client}</p>
+    </>
+  );
+  return createPortal(
+    <div className="print-doc">
+      <section>
+        {head('Bon de vente', 'BV')}
+        <table>
+          <thead><tr><th>Article</th><th className="r">Quantité</th><th className="r">Prix unitaire</th><th className="r">Total</th></tr></thead>
+          <tbody>
+            {sales.map((s) => (
+              <tr key={s.id}><td>{s.article_name}</td><td className="r">{s.qty}</td><td className="r">{dt(s.unit_price_dt)}</td><td className="r">{dt(s.total_dt)}</td></tr>
+            ))}
+          </tbody>
+          <tfoot><tr><th colSpan={3} className="r">Total</th><th className="r">{dt(total)}</th></tr></tfoot>
+        </table>
+      </section>
+      <section className="page-break">
+        {head('Bon de livraison', 'BL')}
+        <table>
+          <thead><tr><th>Article</th><th className="r">Quantité</th></tr></thead>
+          <tbody>{sales.map((s) => <tr key={s.id}><td>{s.article_name}</td><td className="r">{s.qty}</td></tr>)}</tbody>
+          <tfoot><tr><th className="r">Total unités</th><th className="r">{sales.reduce((t, s) => t + s.qty, 0)}</th></tr></tfoot>
+        </table>
         <div className="signatures">
           <div>Livré par</div>
           <div>Reçu par (nom, date, signature)</div>
         </div>
-      )}
+      </section>
     </div>,
     document.body,
   );
@@ -178,14 +191,21 @@ export function SalesTable({ sales, onDelete, onEdit, onPrint, title = 'Historiq
   const [q, setQ] = useState('');
   const shown = useMemo(() => {
     const s = q.trim().toLowerCase();
-    return sales.filter((x) => `${x.article_name} ${x.client} ${x.supplier ?? ''}`.toLowerCase().includes(s));
+    return sales.filter((x) => `${x.sold_at} ${x.article_name} ${x.client} ${x.supplier ?? ''}`.toLowerCase().includes(s));
   }, [sales, q]);
 
   return (
     <>
       <div className="card-head">
         <h3 className="card-title"><Icon name="cart" /> {title}</h3>
-        <Search value={q} onChange={setQ} label="Rechercher une vente" />
+        <div className="row-gap">
+          {onPrint && shown.length > 0 && (
+            <button type="button" className="btn ghost" onClick={() => onPrint(shown)} title="Un seul document pour toutes les ventes affichées (filtrez par date avec la recherche)">
+              <Icon name="doc" size={16} /> Bon de vente + livraison ({shown.length})
+            </button>
+          )}
+          <Search value={q} onChange={setQ} label="Rechercher une vente (article, client, date)" />
+        </div>
       </div>
       {shown.length ? (
         <div className="table-wrap">
@@ -215,8 +235,7 @@ export function SalesTable({ sales, onDelete, onEdit, onPrint, title = 'Historiq
                       {onEdit && (
                         <>
                           <button type="button" className="icon-btn" aria-label={`Modifier la vente ${s.article_name}`} title="Modifier" onClick={() => onEdit(s)}><Icon name="edit" size={16} /></button>
-                          <button type="button" className="icon-btn" aria-label={`Bon de vente ${s.article_name}`} title="Bon de vente" onClick={() => onPrint({ sale: s, kind: 'BV' })}><Icon name="doc" size={16} /></button>
-                          <button type="button" className="icon-btn" aria-label={`Bon de livraison ${s.article_name}`} title="Bon de livraison" onClick={() => onPrint({ sale: s, kind: 'BL' })}><Icon name="box" size={16} /></button>
+                          <button type="button" className="icon-btn" aria-label={`Bon de vente et de livraison ${s.article_name}`} title="Bon de vente + livraison" onClick={() => onPrint([s])}><Icon name="doc" size={16} /></button>
                         </>
                       )}
                       <button type="button" className="icon-btn danger" aria-label={`Supprimer la vente ${s.article_name}`} title="Supprimer" onClick={() => onDelete(s)}>
@@ -251,7 +270,7 @@ const sum = (list, key) => list.reduce((t, s) => t + s[key], 0);
 export default function Sales({ articles, sales, stats, run, base = '/sales', buyer, resellers }) {
   const [deleting, setDeleting] = useState(null);
   const [editing, setEditing] = useState(null);
-  const [doc, setDoc] = useState(null); // { sale, kind }, printed once rendered
+  const [doc, setDoc] = useState(null); // the sales to print, printed once rendered
   useEffect(() => { if (doc) window.print(); }, [doc]);
   const admin = buyer !== undefined;
   const list = buyer === undefined ? sales : sales.filter((s) => s.reseller_id === buyer);
@@ -268,7 +287,7 @@ export default function Sales({ articles, sales, stats, run, base = '/sales', bu
             onSubmit={(body) => run(() => api.post(base, body), 'Vente enregistrée')} />
         </GlassCard>
         <GlassCard delay={0.08}>
-          <SalesTable sales={list} onDelete={setDeleting} onEdit={admin ? setEditing : undefined} onPrint={setDoc}title={buyer === null ? 'Ventes externes' : name && `Ventes à ${name}`} />
+          <SalesTable sales={list} onDelete={setDeleting} onEdit={admin ? setEditing : undefined} onPrint={admin ? setDoc : undefined} title={buyer === null ? 'Ventes externes' : name && `Ventes à ${name}`} />
         </GlassCard>
       </div>
       <Modal open={!!editing} title="Modifier la vente" onClose={() => setEditing(null)}>
@@ -278,7 +297,7 @@ export default function Sales({ articles, sales, stats, run, base = '/sales', bu
             onSubmit={async (body) => { if (await run(() => api.put(`${base}/${editing.id}`, body), 'Vente modifiée')) setEditing(null); }} />
         )}
       </Modal>
-      {doc && <SaleDoc {...doc} />}
+      {doc && <SaleDoc sales={doc} />}
       <ConfirmModal
         message={deleting && `Supprimer la vente de ${deleting.qty} × « ${deleting.article_name} » ? La quantité sera remise en stock.`}
         onConfirm={() => run(() => api.del(`${base}/${deleting.id}`), 'Vente supprimée, stock rétabli')}

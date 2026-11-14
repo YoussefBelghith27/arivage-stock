@@ -130,6 +130,7 @@ section.glass:hover { background: rgba(255, 255, 255, 0.6); box-shadow: 0 20px 4
 .card-title svg { color: var(--accent); }
 .card-sub { margin: 4px 0 16px; color: var(--muted); font-size: 0.85rem; }
 .card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+.row-gap { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .card-title + .form, .card-title + .muted { margin-top: 16px; }
 .toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 
@@ -407,4 +408,5 @@ button.rate-badge:hover { background: rgba(47, 125, 225, 0.18); transform: trans
   .print-doc thead th { font-weight: 600; background: #eee; }
   .print-doc .signatures { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 40px; }
   .print-doc .signatures div { height: 110px; padding: 8px; border: 1px solid #000; }
+  .print-doc .page-break { break-before: page; }
 }
