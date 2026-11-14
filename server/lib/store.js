@@ -70,7 +70,7 @@ const ARTICLE_SQL = `SELECT a.*, COALESCE(SUM(s.qty), 0) AS sold, u.name AS rese
 
 export async function listArticles(db) {
   const s = await getSettings(db);
-  return (await db.prepare(`${ARTICLE_SQL} GROUP BY a.id, u.name ORDER BY lower(a.name), a.id`).all()).map((a) => priced(a, s));
+  return (await db.prepare(`${ARTICLE_SQL} GROUP BY a.id, u.name ORDER BY a.id`).all()).map((a) => priced(a, s));
 }
 
 async function getArticle(db, id) {
