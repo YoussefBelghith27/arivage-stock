@@ -12,12 +12,13 @@ test('seed loads screenshot articles with default rates', async () => {
   assert.equal(a.price_eur, 11.62);
   assert.equal(a.stock, 3);
   assert.equal(a.buy_dt, 52.29); // 11.62 × 4.5
-  assert.equal(a.sell_dt, 72.276); // 11.62 × 6.22
+  assert.equal(a.sell_dt, null); // external sale: no default sale price, typed by hand
   assert.equal((await store.getStats(db)).stock_eur, 258.72); // 132.27 + 126.45
 });
 
 test('sale decrements stock, snapshots prices; deleting it restores stock', async () => {
-  const sale = (await store.createSale(db, { article_id: (await creatine()).id, qty: 2, client: '' }));
+  await assert.rejects(store.createSale(db, { article_id: (await creatine()).id, qty: 2, client: '' }), { status: 400 }); // no price
+  const sale = (await store.createSale(db, { article_id: (await creatine()).id, qty: 2, unit_price_dt: 72.276, client: '' }));
   assert.equal((await creatine()).stock, 1);
   assert.equal(sale.unit_price_dt, 72.276);
   assert.equal(sale.unit_cost_dt, 52.29);
@@ -53,7 +54,7 @@ test('changing rates reprices articles', async () => {
   (await store.updateSettings(db, { rate_buy: 5, rate_sell: 7, rate_shipping: 5 }));
   const a = (await store.listArticles(db)).find((x) => x.name === 'OSTRO Taurin 300 g');
   assert.equal(a.buy_dt, 24.35);
-  assert.equal(a.sell_dt, 34.09);
+  assert.equal(a.sell_dt, null);
 });
 
 test('arrival number and main carrier are saved with the article', async () => {
@@ -80,7 +81,9 @@ test('shipping per unit: cost at the purchase rate, billed at the shipping rate;
   const db = await openDb(':memory:');
   const s = (await store.updateSettings(db, { rate_buy: 4.5, rate_sell: 6.25, rate_shipping: 5 }));
   assert.equal(s.rate_shipping, 5);
-  const base = { name: 'Kreatin 1 kg', supplier: '', category: '', price_eur: 11.62, buy_price_dt: null, sell_price_dt: null, stock: 2 };
+  // Only an article meant for a reseller gets a default sale price.
+  const rid = (await db.prepare("INSERT INTO users (username, name, role, password_hash) VALUES ('r', 'R', 'reseller', 'x') RETURNING id").get()).id;
+  const base = { name: 'Kreatin 1 kg', supplier: '', category: '', price_eur: 11.62, buy_price_dt: null, sell_price_dt: null, stock: 2, reseller_id: rid };
   const a = (await store.createArticle(db, { ...base, shipping_eur: 5 }));
   assert.equal(a.shipping_eur, 5);
   assert.equal(a.buy_dt, 74.79); // (11.62 + 5) × 4.5
@@ -94,4 +97,6 @@ test('shipping per unit: cost at the purchase rate, billed at the shipping rate;
   assert.equal(none.shipping_eur, 0);
   assert.equal(none.buy_dt, 52.29);
   assert.equal(none.sell_dt, 72.625);
+  const external = (await store.createArticle(db, { ...base, reseller_id: null }));
+  assert.deepEqual([external.sell_dt, external.margin_dt], [null, null]);
 });

@@ -128,7 +128,7 @@ test('the admin creates resellers who log in to their own isolated account', asy
 
   // An admin sale to Sami is his stock only; its follow-up is per reseller.
   const article = (await call('GET', '/articles', null, youssef)).body.find((a) => a.stock > 1);
-  const sale = await call('POST', '/sales', { article_id: article.id, qty: 1, client: '', reseller_id: created.body.id }, youssef);
+  const sale = await call('POST', '/sales', { article_id: article.id, qty: 1, unit_price_dt: 40, client: '', reseller_id: created.body.id }, youssef);
   assert.equal(sale.status, 200);
   assert.equal((await call('GET', '/reseller/items', null, sami)).body.length, 1);
   assert.ok((await call('GET', '/reseller/items', null, aziz)).body.every((i) => i.id !== `a${article.id}`));
@@ -140,7 +140,7 @@ test('the admin creates resellers who log in to their own isolated account', asy
 
   // Sami cannot delete Aziz's sale by id.
   const azizId = list.find((u) => u.username === 'aziz').id;
-  assert.equal((await call('POST', '/sales', { article_id: article.id, qty: 1, client: '', reseller_id: azizId }, youssef)).status, 200);
+  assert.equal((await call('POST', '/sales', { article_id: article.id, qty: 1, unit_price_dt: 40, client: '', reseller_id: azizId }, youssef)).status, 200);
   const azizSale = await call('POST', '/reseller/sales', { article_id: `a${article.id}`, qty: 1, unit_price_dt: 99, client: '' }, aziz);
   assert.equal(azizSale.status, 200);
   assert.equal((await call('DELETE', `/reseller/sales/${azizSale.body.id}`, null, sami)).status, 404);
@@ -179,7 +179,7 @@ test('only the admin edits a sale, with a complete strict body', async () => {
   const youssef = await loginAs('youssef', 'admin-pass-123');
   const aziz = await loginAs('aziz', 'aziz-pass-123');
   const article = (await call('GET', '/articles', null, youssef)).body.find((a) => a.stock > 1);
-  const sale = (await call('POST', '/sales', { article_id: article.id, qty: 1, client: 'C' }, youssef)).body;
+  const sale = (await call('POST', '/sales', { article_id: article.id, qty: 1, unit_price_dt: 40, client: 'C' }, youssef)).body;
   const body = { qty: 2, unit_price_dt: 10, client: 'C', sold_at: '2026-01-01', reseller_id: null };
   assert.equal((await call('PUT', `/sales/${sale.id}`, body, aziz)).status, 403);
   assert.equal((await call('PUT', `/sales/${sale.id}`, { ...body, article_id: 1 }, youssef)).status, 400);

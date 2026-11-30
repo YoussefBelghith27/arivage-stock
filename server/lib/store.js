@@ -57,11 +57,12 @@ export async function updateSettings(db, { rate_buy, rate_sell, rate_shipping })
 }
 
 // Purchase/sale prices in DT derive from the € price and shipping unless fixed by buy_price_dt / sell_price_dt.
-// Shipping costs € × rate_buy and is billed € × rate_shipping.
+// Shipping costs € × rate_buy and is billed € × rate_shipping. Only an article meant for a reseller gets a default
+// sale price; one for external sale has none (null) until it is typed, on the article or at the sale.
 function priced(a, s) {
   const buy_dt = a.buy_price_dt ?? r3((a.price_eur + a.shipping_eur) * s.rate_buy);
-  const sell_dt = a.sell_price_dt ?? r3(a.price_eur * s.rate_sell + a.shipping_eur * s.rate_shipping);
-  return { ...a, buy_dt, sell_dt, margin_dt: r3(sell_dt - buy_dt),
+  const sell_dt = a.sell_price_dt ?? (a.reseller_id == null ? null : r3(a.price_eur * s.rate_sell + a.shipping_eur * s.rate_shipping));
+  return { ...a, buy_dt, sell_dt, margin_dt: sell_dt == null ? null : r3(sell_dt - buy_dt),
     shipping_cost_dt: r3(a.shipping_eur * s.rate_buy), shipping_dt: r3(a.shipping_eur * s.rate_shipping) };
 }
 
@@ -143,6 +144,7 @@ export function createSale(db, d) {
     const rid = d.reseller_id ?? null;
     if (rid != null && !(await resellerName(db, rid))) throw new HttpError(404, 'Revendeur introuvable');
     if (a.stock < d.qty) throw new HttpError(409, `Stock insuffisant (${a.stock} disponible)`);
+    if ((d.unit_price_dt ?? a.sell_dt) == null) throw new HttpError(400, 'Saisissez un prix de vente pour cet article');
     await db.prepare('UPDATE articles SET stock = stock - ? WHERE id = ?').run(d.qty, a.id);
     return db
       .prepare(`INSERT INTO sales (article_id, qty, unit_price_dt, unit_cost_dt, client, sold_at, reseller_id)

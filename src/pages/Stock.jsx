@@ -61,7 +61,7 @@ function ArticleForm({ initial, settings, categories, carriers, resellers, onSub
   const shipEur = Number(f.shipping_eur) || 0;
   // Same formulas as the server (store.js priced).
   const autoBuy = (priceEur + shipEur) * settings.rate_buy;
-  const autoSell = priceEur * settings.rate_sell + shipEur * settings.rate_shipping;
+  const autoSell = f.reseller_id === '' ? null : priceEur * settings.rate_sell + shipEur * settings.rate_shipping; // external sale: typed by hand
   const buy = f.buy_price_dt === '' ? autoBuy : Number(f.buy_price_dt);
   const sell = f.sell_price_dt === '' ? autoSell : Number(f.sell_price_dt);
 
@@ -122,15 +122,15 @@ function ArticleForm({ initial, settings, categories, carriers, resellers, onSub
         <label>Prix d’achat (DT) <span className="opt">vide = (€ + livraison) × {settings.rate_buy}</span>
           <input type="number" min="0" step="0.001" value={f.buy_price_dt} placeholder={autoBuy.toFixed(3)} onChange={set('buy_price_dt')} />
         </label>
-        <label>Prix de vente (DT) <span className="opt">vide = € × {settings.rate_sell} + livraison × {settings.rate_shipping}</span>
-          <input type="number" min="0" step="0.001" value={f.sell_price_dt} placeholder={autoSell.toFixed(3)} onChange={set('sell_price_dt')} />
+        <label>Prix de vente (DT) <span className="opt">{autoSell == null ? 'vente externe : à saisir' : `vide = € × ${settings.rate_sell} + livraison × ${settings.rate_shipping}`}</span>
+          <input type="number" min="0" step="0.001" value={f.sell_price_dt} placeholder={autoSell == null ? 'à saisir' : autoSell.toFixed(3)} onChange={set('sell_price_dt')} />
         </label>
       </div>
       <div className="preview">
         <span>Unité</span>
         <b>achat {dt(buy)}</b>
-        <b>vente {dt(sell)}</b>
-        <b className={sell - buy >= 0 ? 'pos' : 'neg'}>marge {dt(sell - buy)}</b>
+        <b>vente {sell == null ? '—' : dt(sell)}</b>
+        {sell != null && <b className={sell - buy >= 0 ? 'pos' : 'neg'}>marge {dt(sell - buy)}</b>}
       </div>
       <div className="form-actions">
         <button type="button" className="btn ghost" onClick={onCancel}>Annuler</button>
@@ -155,7 +155,8 @@ export default function Stock({ articles, sales = [], stats, settings, categorie
 
   // One section per destination: external sale first, then each reseller; empty ones are hidden.
   const sections = [{ id: null, title: 'Stock vente externe' }, ...resellers.map((u) => ({ id: u.id, title: `Stock ${u.name}` }))]
-    .map((g) => ({ ...g, list: shown.filter((a) => (a.reseller_id ?? null) === g.id) }))
+    // A reseller's article with nothing left here is followed in "Suivi revendeurs", not in this stock.
+    .map((g) => ({ ...g, list: shown.filter((a) => (a.reseller_id ?? null) === g.id && (g.id == null || a.stock > 0)) }))
     .filter((g, i) => g.list.length || (i === 0 && !shown.length));
 
   const save = async (body) => {
@@ -242,7 +243,7 @@ export default function Stock({ articles, sales = [], stats, settings, categorie
                           <PriceCell value={a.sell_dt} fixed={a.sell_price_dt} label={`Prix de vente de ${a.name}`}
                             onSave={(v) => setPrice(a, 'sell_price_dt', v)} />
                         </td>
-                        <td className={`r nowrap ${a.margin_dt >= 0 ? 'pos' : 'neg'}`}>{dt(a.margin_dt)}</td>
+                        <td className={`r nowrap ${a.margin_dt == null ? 'muted' : a.margin_dt >= 0 ? 'pos' : 'neg'}`}>{a.margin_dt == null ? '—' : dt(a.margin_dt)}</td>
                         <td className="c">
                           <div className="stepper">
                             <button type="button" aria-label={`Retirer 1 ${a.name}`} disabled={a.stock === 0} onClick={() => adjust(a, -1)}><Icon name="minus" size={14} /></button>
