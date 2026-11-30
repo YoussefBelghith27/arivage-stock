@@ -189,10 +189,12 @@ function SaleDoc({ sales }) {
 
 export function SalesTable({ sales, onDelete, onEdit, onPrint, title = 'Historique des ventes' }) {
   const [q, setQ] = useState('');
+  const [day, setDay] = useState(''); // 'YYYY-MM-DD', '' = every date
   const shown = useMemo(() => {
     const s = q.trim().toLowerCase();
-    return sales.filter((x) => `${x.sold_at} ${x.article_name} ${x.client} ${x.supplier ?? ''}`.toLowerCase().includes(s));
-  }, [sales, q]);
+    return sales.filter((x) => (!day || x.sold_at === day)
+      && `${x.article_name} ${x.client} ${x.supplier ?? ''}`.toLowerCase().includes(s));
+  }, [sales, q, day]);
 
   return (
     <>
@@ -200,11 +202,12 @@ export function SalesTable({ sales, onDelete, onEdit, onPrint, title = 'Historiq
         <h3 className="card-title"><Icon name="cart" /> {title}</h3>
         <div className="row-gap">
           {onPrint && shown.length > 0 && (
-            <button type="button" className="btn ghost" onClick={() => onPrint(shown)} title="Un seul document pour toutes les ventes affichées (filtrez par date avec la recherche)">
+            <button type="button" className="btn ghost" onClick={() => onPrint(shown)} title="Un seul document pour toutes les ventes affichées (filtrez par article ou par date)">
               <Icon name="doc" size={16} /> Bon de vente + livraison ({shown.length})
             </button>
           )}
-          <Search value={q} onChange={setQ} label="Rechercher une vente (article, client, date)" />
+          <Search value={q} onChange={setQ} label="Rechercher par article (ou client, fournisseur)" placeholder="Article…" />
+          <input type="date" className="select-sm" value={day} onChange={(e) => setDay(e.target.value)} aria-label="Filtrer par date de vente" title="Filtrer par date (vider pour toutes les dates)" />
         </div>
       </div>
       {shown.length ? (

@@ -61,10 +61,10 @@ export const GlassCard = ({ className = '', delay = 0, children, ...rest }) => (
   </section>
 );
 
-export const Search = ({ value, onChange, label }) => (
+export const Search = ({ value, onChange, label, placeholder = 'Rechercher…' }) => (
   <label className="search">
     <Icon name="search" size={16} />
-    <input type="search" placeholder="Rechercher…" value={value} onChange={(e) => onChange(e.target.value)} aria-label={label} />
+    <input type="search" placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)} aria-label={label} />
   </label>
 );
 
