@@ -140,7 +140,7 @@ function ArticleForm({ initial, settings, categories, carriers, resellers, onSub
   );
 }
 
-export default function Stock({ articles, sales = [], stats, settings, categories, run, resellers }) {
+export default function Stock({ articles, stats, settings, categories, run, resellers }) {
   const [q, setQ] = useState('');
   const [cat, setCat] = useState('');
   const [editing, setEditing] = useState(null); // null = closed, {} = new article, article = edit
@@ -149,15 +149,15 @@ export default function Stock({ articles, sales = [], stats, settings, categorie
 
   const shown = useMemo(() => {
     const s = q.trim().toLowerCase();
-    return articles.filter((a) => (!cat || a.category === cat)
-      && `${a.name} ${a.supplier} ${a.carrier} ${a.arrival != null ? `arrivage ${a.arrival}` : ''}`.toLowerCase().includes(s));
+    // A reseller's article with nothing left here is followed in "Suivi revendeurs", not in this stock.
+    return articles.filter((a) => (!cat || a.category === cat) && (a.reseller_id == null || a.stock > 0)
+      && `${a.name} ${a.supplier} ${a.carrier} ${a.reseller_name ?? ''} ${a.arrival != null ? `arrivage ${a.arrival}` : ''}`.toLowerCase().includes(s));
   }, [articles, q, cat]);
 
-  // One section per destination: external sale first, then each reseller; empty ones are hidden.
-  const sections = [{ id: null, title: 'Stock vente externe' }, ...resellers.map((u) => ({ id: u.id, title: `Stock ${u.name}` }))]
-    // A reseller's article with nothing left here is followed in "Suivi revendeurs", not in this stock.
-    .map((g) => ({ ...g, list: shown.filter((a) => (a.reseller_id ?? null) === g.id && (g.id == null || a.stock > 0)) }))
-    .filter((g, i) => g.list.length || (i === 0 && !shown.length));
+  // One section per arrival (shipment), in order, then the articles without one.
+  const arrivals = [...new Set(shown.map((a) => a.arrival ?? null))].sort((x, y) => (x ?? Infinity) - (y ?? Infinity));
+  const sections = (arrivals.length ? arrivals : [null])
+    .map((n) => ({ id: n, title: n == null ? 'Sans arrivage' : `Arrivage ${n}`, list: shown.filter((a) => (a.arrival ?? null) === n) }));
 
   const save = async (body) => {
     const isNew = !editing.id;
@@ -196,9 +196,7 @@ export default function Stock({ articles, sales = [], stats, settings, categorie
         </div>
 
         {sections.map(({ id, title, list }) => {
-          // Reseller section: value of the units already sold to that reseller (sold × sale price), not of the stock left.
-          const sold = (a) => sales.reduce((n, s) => n + (s.article_id === a.id && s.reseller_id === id ? s.qty : 0), 0);
-          const value = (a) => (id == null ? a.stock : sold(a)) * a.sell_dt;
+          const value = (a) => a.stock * (a.sell_dt ?? 0);
           const totals = list.reduce((t, a) => ({
             units: t.units + a.stock,
             eur: t.eur + a.stock * a.price_eur,
@@ -206,15 +204,15 @@ export default function Stock({ articles, sales = [], stats, settings, categorie
             value: t.value + value(a),
           }), { units: 0, eur: 0, cost: 0, value: 0 });
           return (
-            <section key={id ?? 'external'} aria-label={title}>
+            <section key={id ?? 'none'} aria-label={title}>
               <h4 className="card-title">{title}</h4>
               <div className="table-wrap">
                 <table>
                   <thead>
                     <tr>
-                      <th>Article</th><th className="r">Prix €</th>{id != null && <th className="r">Shipping</th>}<th className="r">Achat DT</th><th className="r">Vente DT</th>
+                      <th>Article</th><th className="r">Prix €</th><th className="r">Shipping</th><th className="r">Achat DT</th><th className="r">Vente DT</th>
                       <th className="r">Marge</th><th className="c">Stock</th>
-                      <th className="r">{id == null ? 'Valeur vente' : `Vendu à ${title.replace(/^Stock /, '')}`}</th><th />
+                      <th className="r">Valeur vente</th><th />
                     </tr>
                   </thead>
                   <tbody>
@@ -225,16 +223,14 @@ export default function Stock({ articles, sales = [], stats, settings, categorie
                           <div className="cell-sub">
                             {a.category && <span className="tag">{a.category}</span>}
                             {a.supplier}
-                            {a.arrival != null && <span className="ship">Arrivage {a.arrival}</span>}
+                            {a.reseller_name && <span className="ship">→ {a.reseller_name}</span>}
                             {a.carrier && <span className="ship">{a.carrier}</span>}
                           </div>
                         </td>
                         <td className="r nowrap">{eur(a.price_eur)}</td>
-                        {id != null && (
-                          <td className="r nowrap">
-                            {a.shipping_eur ? <>+{dt(a.shipping_dt)}<div className="cell-sub">coût {dt(a.shipping_cost_dt)}</div></> : '—'}
-                          </td>
-                        )}
+                        <td className="r nowrap">
+                          {a.shipping_eur ? <>+{dt(a.shipping_dt)}<div className="cell-sub">coût {dt(a.shipping_cost_dt)}</div></> : '—'}
+                        </td>
                         <td className="r nowrap">
                           <PriceCell value={a.buy_dt} fixed={a.buy_price_dt} label={`Prix d’achat de ${a.name}`}
                             onSave={(v) => setPrice(a, 'buy_price_dt', v)} />
@@ -253,7 +249,6 @@ export default function Stock({ articles, sales = [], stats, settings, categorie
                         </td>
                         <td className="r nowrap">
                           {dt(value(a))}
-                          {id != null && <div className="cell-sub">{sold(a)} vendu{sold(a) > 1 ? 's' : ''}</div>}
                         </td>
                         <td className="r nowrap">
                           <button type="button" className="icon-btn sell" disabled={a.stock === 0} aria-label={`Vendre ${a.name}`} title="Vendre" onClick={() => setSelling(a)}><Icon name="cart" size={16} /></button>
@@ -267,7 +262,7 @@ export default function Stock({ articles, sales = [], stats, settings, categorie
                     <tr>
                       <td>{list.length} articles · {int(totals.units)} unités</td>
                       <td className="r nowrap">{eur(totals.eur)}</td>
-                      {id != null && <td />}
+                      <td />
                       <td className="r nowrap">{dt(totals.cost)}</td>
                       <td colSpan={2} />
                       <td />
